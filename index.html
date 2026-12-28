@@ -160,6 +160,29 @@ html[data-theme=light] .cal .l2{color:#0c2a1c}
 .hist b{font-weight:500}.hist em{font-style:normal;color:var(--dim);font-size:16px}.hist .num:last-child{text-align:right;font-weight:500}
 .missed{color:var(--rose);font-size:16px;margin-top:4px}
 
+/* Years */
+.title{display:flex;align-items:center;justify-content:space-between;gap:6px 14px;flex-wrap:wrap;margin-bottom:20px}
+.title h1{font:400 38px/1.1 var(--serif);margin:0}
+#years{flex-wrap:wrap}
+body.past .now-only,body:not(.past) #past-facts{display:none}
+body.past[data-view=journey] #veil{opacity:.3}
+body.turning main,body.turning nav{visibility:hidden}
+body.turning #veil{opacity:0}
+#yearturn{width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;border-radius:0;background:none;text-align:center;text-shadow:0 0 3px var(--shade),0 1px 14px var(--shade);padding:calc(26px + env(safe-area-inset-top)) 22px calc(24px + env(safe-area-inset-bottom));--dim:#d3ddd3}
+html[data-theme=light] #yearturn{--dim:#2f4f45}
+#yearturn[open]{animation:fadein 1.8s ease}
+@keyframes fadein{from{opacity:0}}
+#yearturn::backdrop{background:none}
+#yearturn h1{font:400 44px/1 var(--serif);margin:0}
+#yearturn .big{margin:10px 0 0}
+#yearturn .t{font:italic 400 21px/1.4 var(--serif);max-width:420px;margin:clamp(14px,3vh,28px) auto 0;text-wrap:balance}
+#yearturn .r{margin-top:6px;font-weight:500}
+.yt-set{margin-top:clamp(14px,3vh,28px)}
+.yt-set div{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:6px}
+.yt-set b{font-size:24px;font-weight:500;min-width:130px;background:var(--sheet);border-radius:24px;padding:6px 14px;text-shadow:none}
+.yt-set .btn{width:48px;height:48px;padding:0;border-radius:50%;font-size:22px;background:var(--sheet);text-shadow:none}
+#yearturn .begin{margin-top:clamp(12px,2.4vh,22px)}
+
 /* Journal */
 label{display:block;font-size:16px;color:var(--dim);margin-bottom:5px}
 input,select,textarea{width:100%;min-width:0;min-height:46px;background:var(--field);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:17px}
@@ -260,19 +283,20 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--green);m
 </section>
 
 <section class="view" id="v-journey" aria-label="Journey"><div class="wrap page">
-  <h1>Your journey</h1>
+  <div class="title"><h1>Your journey</h1><div class="seg num" id="years" role="group" aria-label="Year" hidden></div></div>
   <div class="cols"><div>
     <div class="card">
       <p class="total num" id="stat-total"></p>
       <p class="dim">prayed towards <span id="goal-label"></span></p>
       <div class="bar"><div id="progress-bar"></div></div>
-      <dl class="facts num">
+      <dl class="facts num" id="past-facts"></dl>
+      <dl class="facts num now-only">
         <div><dt>Progress</dt><dd id="stat-pct"></dd></div>
         <div><dt>Remaining</dt><dd id="stat-remaining"></dd></div>
-        <div><dt>Days to goal</dt><dd id="stat-days"></dd></div>
+        <div><dt>Days left this year</dt><dd id="stat-days"></dd></div>
         <div><dt>At your recent pace</dt><dd id="stat-pace"></dd></div>
       </dl>
-      <button class="link" id="goal-toggle-btn" data-click="toggleGoalEditor()" style="margin-top:10px">Adjust goal</button>
+      <button class="link now-only" id="goal-toggle-btn" data-click="toggleGoalEditor()" style="margin-top:10px">Adjust goal</button>
       <div id="goal-editor" style="display:none">
         <p class="total num" style="font-size:40px;text-align:center"><span id="goal-display-num">400</span>h</p>
         <div style="display:flex;gap:8px;align-items:center"><button class="btn" data-click="nudgeGoal(-10)" aria-label="Decrease goal">&minus;</button><input type="range" id="goal-slider" min="400" max="2000" step="10" aria-label="Prayer goal in hours"><button class="btn" data-click="nudgeGoal(10)" aria-label="Increase goal">+</button></div>
@@ -280,7 +304,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--green);m
         <div class="row" style="margin-top:12px"><button class="btn main" data-click="saveGoal()">Save goal</button><button class="btn" data-click="resetGoal()">Reset to 400</button></div>
       </div>
     </div>
-    <div class="card"><dl class="facts num">
+    <div class="card now-only"><dl class="facts num">
       <div><dt>Day streak</dt><dd id="stat-streak"></dd></div>
       <div><dt>Best streak</dt><dd id="stat-best"></dd></div>
       <div><dt>This week</dt><dd id="stat-week"></dd></div>
@@ -330,9 +354,19 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--green);m
     <textarea id="restore-text" rows="3" placeholder="Paste your backup text here"></textarea>
     <div class="row" style="margin-top:10px"><button class="btn" id="restore-btn" data-click="restoreFromText()">Restore</button><button class="btn" data-click="chooseFile()">Choose file</button><input type="file" id="restore-file" accept=".json,.txt,application/json,text/plain" hidden></div></div>
   </div>
-  <p class="dim" style="font-size:15px;margin-top:16px">Build: 2026-12-28 v4</p>
+  <p class="dim" style="font-size:15px;margin-top:16px">Build: 2026-12-28 v5</p>
 </dialog>
 <dialog id="confirm" role="alertdialog" aria-labelledby="confirm-message"><p id="confirm-message"></p><div class="row"><button class="btn grow" id="confirm-cancel-btn">Keep it</button><button class="btn warn grow" id="confirm-ok-btn">Discard</button></div></dialog>
+<dialog id="yearturn" aria-labelledby="yt-year">
+  <h1 id="yt-year"></h1>
+  <p class="big idle" id="yt-total"></p>
+  <p id="yt-line"></p>
+  <p id="yt-facts" class="soft"></p>
+  <p class="t">Behold, I will do a new thing; now it shall spring forth; shall ye not know it?</p>
+  <p class="r">Isaiah 43:19 (KJV)</p>
+  <div class="yt-set"><p id="yt-goal-label"></p><div><button class="btn" data-click="changeNewGoal(-10)" aria-label="Lower the goal">&minus;</button><b id="yt-goal" class="num" aria-live="polite"></b><button class="btn" data-click="changeNewGoal(10)" aria-label="Raise the goal">+</button></div></div>
+  <button class="begin" id="yt-begin" autofocus data-click="beginYear()"></button>
+</dialog>
 <div id="toast" role="status"></div>
 <script src="app.js"></script>
 </body>

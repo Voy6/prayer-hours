@@ -10,6 +10,8 @@ const TIMER_KEY = 'prayerTrackerActiveTimer';
 const DRAFT_KEY = 'prayerTrackerDraft';
 const SOUND_KEY = 'prayerTrackerSound';
 const BELL_KEY = 'prayerTrackerBell';
+const YEAR_GOALS_KEY = 'prayerTrackerYearGoals';   // { '2026': 400, ... }
+const WELCOMED_KEY = 'prayerTrackerYearWelcomed';
 const LAST_BACKUP_KEY = 'prayerTrackerLastBackup';
 let entries = [];
 let timerInterval = null;
@@ -17,6 +19,7 @@ let timerSeconds = 0;
 let timerStartedAt = null;     // Date.now() when the current running segment began
 let timerAccumulated = 0;      // seconds banked from earlier segments (pause/resume)
 let timerRunning = false;
+let timerBegan = null;         // when this session was first started, to spot one that crosses midnight
 
 const $ = id => document.getElementById(id);
 const store = {
@@ -99,9 +102,9 @@ function formatMissedDates(missed) {
 function daysInMonth(year, monthIndex) {
   return new Date(year, monthIndex + 1, 0).getDate();
 }
-function buildMonthHistory() {
+function buildMonthHistory(list) {
   const byMonth = {};
-  entries.forEach(e => {
+  list.forEach(e => {
     if (!e.date) return;
     const d = parseLocalDate(e.date);
     const key = d.getFullYear() + '-' + d.getMonth();
@@ -122,9 +125,9 @@ function getTrackingStartDate() {
   });
   return earliest;
 }
-function buildWeekHistory() {
+function buildWeekHistory(list) {
   const byWeek = {};
-  entries.forEach(e => {
+  list.forEach(e => {
     if (!e.date) return;
     const d = parseLocalDate(e.date);
     const monday = startOfWeek(d);
@@ -143,12 +146,12 @@ function getTodaySeconds() {
   if (timerSeconds > 0) total += timerSeconds;
   return total;
 }
-function computeStreaks() {
+function computeStreaks(list) {
   const byDay = {};
-  entries.forEach(e => { if (e.date) byDay[e.date] = (byDay[e.date] || 0) + e.seconds; });
+  (list || entries).forEach(e => { if (e.date) byDay[e.date] = (byDay[e.date] || 0) + e.seconds; });
   const now = new Date();
   const todayKey = toDateKey(now);
-  byDay[todayKey] = getTodaySeconds();
+  if (!list) byDay[todayKey] = getTodaySeconds();
   const isOk = key => (byDay[key] || 0) >= 3600;
 
   let cursor = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -216,19 +219,29 @@ function isValidGoal(n) {
   return Number.isFinite(n) && Number.isInteger(n) && n >= BASELINE_GOAL_HOURS && n <= MAX_GOAL_HOURS;
 }
 function loadGoal() {
-  try {
-    const n = Number(localStorage.getItem(GOAL_KEY));
-    goalHours = isValidGoal(n) ? n : BASELINE_GOAL_HOURS;
-  } catch (err) {
-    goalHours = BASELINE_GOAL_HOURS;
+  yearGoals = {};
+  let stored = null;
+  try { stored = JSON.parse(store.get(YEAR_GOALS_KEY)); } catch (err) { /* ignore */ }
+  if (stored && typeof stored === 'object') mergeYearGoals(stored);
+  else {
+    // Before yearly goals there was a single goal, and it belonged to 2026
+    const old = Number(store.get(GOAL_KEY));
+    if (isValidGoal(old)) yearGoals[2026] = old;
   }
+  goalHours = goalFor(thisYear());
+}
+function mergeYearGoals(from) {
+  Object.keys(from).forEach(y => {
+    const n = Number(from[y]);
+    if (/^\d{4}$/.test(y) && isValidGoal(n) && n > (yearGoals[y] || 0)) yearGoals[y] = n;
+  });
 }
 function persistGoal() {
-  try {
-    localStorage.setItem(GOAL_KEY, String(goalHours));
-  } catch (err) {
-    showToast('Could not save goal: storage may be full');
-  }
+  yearGoals[thisYear()] = goalHours;
+  saveYearGoals();
+}
+function saveYearGoals() {
+  if (!store.set(YEAR_GOALS_KEY, JSON.stringify(yearGoals))) showToast('Could not save the goal: storage may be full');
 }
 function loadDailyGoal() {
   try {
@@ -251,7 +264,8 @@ function saveTimerState() {
       localStorage.setItem(TIMER_KEY, JSON.stringify({
         running: timerRunning,
         startedAt: timerStartedAt,
-        accumulated: timerAccumulated
+        accumulated: timerAccumulated,
+        began: timerBegan
       }));
     } else {
       localStorage.removeItem(TIMER_KEY);
@@ -262,6 +276,7 @@ function buildBackupJson() {
   return JSON.stringify({
     exportedAt: new Date().toISOString(),
     goalHours: goalHours,
+    yearGoals: yearGoals,
     dailyGoalHours: dailyGoalHours,
     entries: entries
   });
@@ -292,7 +307,20 @@ function niceDate(key) {
 }
 function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
 function hoursWord(n) { return plural(n, 'hour'); }
-function totalLogged() { return entries.reduce((sum, e) => sum + e.seconds, 0); }
+// ---------- Years ----------
+// Each calendar year has its own total, goal and forest. Entries are never moved:
+// the date on an entry decides which year it counts towards.
+let yearGoals = {};
+let viewYear = new Date().getFullYear();   // the year shown on the Journey page
+let sceneYear = null;                      // a finished year whose forest is on show, or null for this year
+function thisYear() { return new Date().getFullYear(); }
+function entriesIn(year) { const y = String(year); return entries.filter(e => e.date.slice(0, 4) === y); }
+function totalLogged(year) { return entriesIn(year || thisYear()).reduce((sum, e) => sum + e.seconds, 0); }
+// A year without its own goal keeps the goal of the year before it
+function goalFor(year) {
+  const set = Object.keys(yearGoals).map(Number).filter(y => y <= year).sort((a, b) => b - a);
+  return set.length ? yearGoals[set[0]] : BASELINE_GOAL_HOURS;
+}
 function secondsByDay() {
   const map = {};
   entries.forEach(e => { map[e.date] = (map[e.date] || 0) + e.seconds; });
@@ -373,14 +401,14 @@ function treePath(x, y, h, n) {
   return 'M' + x.toFixed(1) + ' ' + (y - h).toFixed(1) + left.join('') + 'L' + (x - s).toFixed(1) + ' ' + (y - h * 0.09).toFixed(1) +
     'V' + (y + 3).toFixed(1) + 'H' + (x + s).toFixed(1) + 'V' + (y - h * 0.09).toFixed(1) + right.join('') + 'Z';
 }
-function hoursPerTree() { return goalHours <= 1000 ? 10 : Math.ceil(goalHours / 1000) * 10; }
-function treeCount(seconds) { return Math.floor(seconds / 3600 / hoursPerTree()); }
+function hoursPerTree(year) { const g = goalFor(year || thisYear()); return g <= 1000 ? 10 : Math.ceil(g / 1000) * 10; }
+function treeCount(seconds, year) { return Math.floor(seconds / 3600 / hoursPerTree(year)); }
 
 function buildScene(grownFrom) {
   const box = $('scene');
   sceneW = box.clientWidth; sceneH = box.clientHeight;
-  const total = totalLogged(), count = treeCount(total);
-  const part = (total / 3600 / hoursPerTree()) % 1;
+  const total = totalLogged(sceneYear), count = treeCount(total, sceneYear);
+  const part = (total / 3600 / hoursPerTree(sceneYear)) % 1;
   const stars = [[], [], []];
   const nStars = Math.min(Math.round(sceneW * sceneH / 3600), 260);
   for (let i = 0; i < nStars; i++) {
@@ -443,6 +471,7 @@ function setDawn(target) {
 
 // ---------- Moving around ----------
 function go(view) {
+  if (view !== 'journey' && viewYear !== thisYear()) setYear(thisYear());
   document.body.dataset.view = view;
   document.querySelectorAll('nav [data-go]').forEach(b => {
     if (b.dataset.go === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
@@ -506,6 +535,7 @@ function tick() { clearInterval(timerInterval); timerInterval = setInterval(reca
 function startTimer() {
   timerRunning = true;
   timerStartedAt = Date.now();
+  if (!timerBegan) timerBegan = timerStartedAt;
   saveTimerState();
   tick();
   recalcTimerSeconds();
@@ -526,7 +556,7 @@ function pauseTimer() {
 function togglePause() { if (timerRunning) pauseTimer(); else startTimer(); wakeControls(); }
 function resetTimer() {
   clearInterval(timerInterval);
-  timerSeconds = 0; timerAccumulated = 0; timerStartedAt = null; timerRunning = false;
+  timerSeconds = 0; timerAccumulated = 0; timerStartedAt = null; timerRunning = false; timerBegan = null;
   saveTimerState();
   store.del(DRAFT_KEY);
   leavePrayer();
@@ -538,6 +568,7 @@ function restoreTimerState() {
     const saved = JSON.parse(store.get(TIMER_KEY));
     if (!saved) return;
     timerAccumulated = Number(saved.accumulated) || 0;
+    timerBegan = Number(saved.began) || Number(saved.startedAt) || null;
     if (saved.running && saved.startedAt) {
       timerStartedAt = saved.startedAt;
       timerRunning = true;
@@ -555,6 +586,7 @@ function cancelTimer() {
     resetTimer();
     closeSheet('form-sheet');
     showToast('Session discarded.');
+    welcomeYear();
   });
 }
 // Keeps the phone from locking during prayer, where the browser supports it
@@ -655,7 +687,7 @@ function updateToday(praying) {
   else if (t > 0) msg = 'prayed today, ' + formatLeft(goal - t) + ' to your goal';
   else msg = new Date().getHours() >= 20 ? 'The day is almost over. Set aside ' + hoursWord(dailyGoalHours) + ' now.' : 'prayed today. Your goal is ' + hoursWord(dailyGoalHours) + '.';
   $('under').textContent = msg;
-  setDawn(t / stretch);
+  setDawn(sceneYear ? 1 : t / stretch);   // a finished year rests at sunrise
 }
 function renderTodayCards() {
   const now = new Date(), today = toDateKey(now), days = secondsByDay(), monday = startOfWeek(now), goal = dailyGoalHours * 3600;
@@ -701,14 +733,58 @@ function renderNudge() {
 }
 
 // ---------- Journey ----------
+function setYear(year) {
+  viewYear = year;
+  const past = year !== thisYear(), now = new Date();
+  sceneYear = past ? year : null;
+  document.body.classList.toggle('past', past);
+  const months = entriesIn(year).map(e => e.date).sort();
+  calYear = year; calDay = null;
+  calMonth = !past ? now.getMonth() : months.length ? Number(months[months.length - 1].slice(5, 7)) - 1 : 11;
+  toggleGoalEditor(true);
+  renderAll();
+}
+function yearFacts(year) {
+  const list = entriesIn(year), days = new Set(list.map(e => e.date)), first = getTrackingStartDate();
+  const from = laterDate(new Date(year, 0, 1), first);
+  return {
+    total: totalLogged(year), goal: goalFor(year), trees: treeCount(totalLogged(year), year),
+    days: days.size, outOf: countDays(from, new Date(year, 11, 31)), best: computeStreaks(list).best,
+    answered: list.filter(e => e.status === 'answered').length, entries: list.length
+  };
+}
+function renderYears() {
+  const years = Array.from(new Set(entries.map(e => Number(e.date.slice(0, 4))).filter(y => y <= thisYear()).concat(thisYear()))).sort((a, b) => b - a);
+  $('years').hidden = years.length < 2;
+  $('years').innerHTML = years.map(y => '<button class="' + (y === viewYear ? 'active' : '') + '" aria-pressed="' + (y === viewYear) + '" data-click="setYear(' + y + ')">' + y + '</button>').join('');
+}
+function renderPastYear() {
+  const f = yearFacts(viewYear), diff = f.total - f.goal * 3600;
+  $('stat-total').textContent = formatHM(f.total);
+  $('goal-label').textContent = f.goal + ' hours in ' + viewYear;
+  $('progress-bar').style.width = Math.min(f.total / f.goal / 36, 100) + '%';
+  const fact = (label, value, note) => '<div><dt>' + label + '</dt><dd>' + value + '<span>' + note + '</span></dd></div>';
+  $('past-facts').innerHTML =
+    fact(diff >= 0 ? 'Goal reached' : 'Progress', Math.floor(f.total / f.goal / 3.6) / 10 + '%', diff >= 0 ? formatHM(diff) + ' beyond it' : 'of ' + f.goal + ' hours') +
+    fact('Forest', plural(f.trees, 'tree'), 'grown in ' + viewYear) +
+    fact('Days prayed', f.days, 'of ' + plural(f.outOf, 'day')) +
+    fact('Best streak', plural(f.best, 'day'), 'of an hour or more') +
+    fact('Answered', plural(f.answered, 'prayer'), 'so far') +
+    fact('Journal', f.entries === 1 ? '1 entry' : f.entries + ' entries', 'from ' + viewYear);
+}
 function renderSummary() {
+  renderYears();
+  if (viewYear !== thisYear()) { renderPastYear(); return; }
   const total = totalLogged(), goal = goalHours * 3600, left = Math.max(goal - total, 0), pct = Math.min(total / goal * 100, 100);
   $('stat-total').textContent = formatHM(total);
-  $('goal-label').textContent = goalHours + ' hours';
+  $('goal-label').textContent = goalHours + ' hours in ' + viewYear;
   $('stat-pct').textContent = Math.floor(pct * 10) / 10 + '%';
   $('stat-remaining').textContent = formatLeft(left);
   $('progress-bar').style.width = pct + '%';
-  $('stat-days').innerHTML = left ? Math.ceil(left / (dailyGoalHours * 3600)) + '<span>at ' + dailyGoalHours + 'h a day</span>' : 'Done<span>goal reached</span>';
+
+  const today0 = new Date(); today0.setHours(0, 0, 0, 0);
+  const daysLeft = countDays(today0, new Date(viewYear, 11, 31)), need = left / daysLeft;
+  $('stat-days').innerHTML = daysLeft + '<span>' + (!left ? 'goal reached' : need <= 6 * 3600 ? formatLeft(need) + ' a day reaches your goal' : 'including today') + '</span>';
 
   // Pace: average over the last 30 days, or since the first entry if that is more recent
   const now = new Date(); now.setHours(0, 0, 0, 0);
@@ -720,8 +796,8 @@ function renderSummary() {
   let pace = '&ndash;<span>pray a few days first</span>';
   if (!left) pace = 'Done<span>goal reached</span>';
   else if (perDay > 0) {
-    const need = Math.ceil(left / perDay), end = new Date(now); end.setDate(now.getDate() + need);
-    pace = need > 36500 ? '100+ years<span>at ' + formatHM(perDay) + ' a day</span>'
+    const end = new Date(now); end.setDate(now.getDate() + Math.min(Math.ceil(left / perDay), 400));
+    pace = end.getFullYear() > viewYear ? Math.round((total + perDay * daysLeft) / 3600) + 'h<span>by Dec 31, at ' + formatHM(perDay) + ' a day</span>'
       : MONTH_NAMES[end.getMonth()].slice(0, 3) + ' ' + end.getDate() + ', ' + end.getFullYear() + '<span>at ' + formatHM(perDay) + ' a day</span>';
   }
   $('stat-pace').innerHTML = pace;
@@ -776,13 +852,15 @@ function renderHistory() {
   $('h-months').className = historyKind === 'months' ? 'active' : '';
   const now = new Date(); now.setHours(0, 0, 0, 0);
   const start = getTrackingStartDate();
-  const list = historyKind === 'weeks' ? buildWeekHistory().map(w => {
+  const list = historyKind === 'weeks' ? buildWeekHistory(entriesIn(viewYear)).map(w => {
     const end = new Date(w.monday); end.setDate(end.getDate() + 6);
     const s = d => MONTH_NAMES[d.getMonth()].slice(0, 3) + ' ' + d.getDate();
     return { label: s(w.monday) + ' to ' + s(end), from: w.monday, end, seconds: w.seconds, days: w.days };
-  }) : buildMonthHistory().map(m => ({ label: MONTH_NAMES[m.month] + ' ' + m.year, from: new Date(m.year, m.month, 1), end: new Date(m.year, m.month + 1, 0), seconds: m.seconds, days: m.days }));
+  }) : buildMonthHistory(entriesIn(viewYear)).map(m => ({ label: MONTH_NAMES[m.month] + ' ' + m.year, from: new Date(m.year, m.month, 1), end: new Date(m.year, m.month + 1, 0), seconds: m.seconds, days: m.days }));
   $('history-list').innerHTML = list.map(p => {
-    const from = laterDate(p.from, start), end = p.end > now ? now : p.end;
+    // A week that spans New Year counts only the days in the year on show
+    const yearEnd = new Date(viewYear, 11, 31), stop = p.end > yearEnd ? yearEnd : p.end;
+    const from = laterDate(laterDate(p.from, new Date(viewYear, 0, 1)), start), end = stop > now ? now : stop;
     const missed = getMissedDates(from, endOfMissedRange(end), p.days);
     return '<div class="hist"><div><b>' + p.label + '</b><em class="num">' + p.days.size + ' of ' + plural(countDays(from, end), 'day') + '</em><span class="num">' + formatHM(p.seconds) + '</span></div>' +
       (missed.length ? '<p class="missed">Missed ' + formatMissedDates(missed) + '</p>' : '') + '</div>';
@@ -898,6 +976,7 @@ function showForm(kind, seconds, v) {
     '<div class="three fld"><div><label for="f-date">Date</label><input type="date" id="f-date" max="' + toDateKey(new Date()) + '" value="' + (v.date || toDateKey(new Date())) + '"></div>' +
     '<div><label for="f-minutes">Minutes</label><input type="number" inputmode="numeric" id="f-minutes" min="0" value="' + (seconds ? Math.floor(seconds / 60) : '') + '"></div>' +
     '<div><label for="f-seconds">Seconds</label><input type="number" inputmode="numeric" id="f-seconds" min="0" max="59" value="' + (seconds ? Math.floor(seconds % 60) : '') + '"></div></div>' +
+    (session ? midnightChoice() : '') +
     (kind === 'manual' ? '<div class="row fld">' + [30, 60, 120, 180].map(m => '<button class="btn" data-click="setMinutes(' + m + ')">' + (m < 60 ? m + 'm' : m / 60 + 'h') + '</button>').join('') + '</div>' : '') +
     area('prayed', 'What was prayed about', v.prayed) + area('revealed', 'What was revealed', v.revealed) + area('learned', 'What was learned', v.learned) +
     area('questions', 'Questions (optional)', v.questions, 'Anything you are still asking') +
@@ -914,6 +993,14 @@ function readFields() {
   FIELDS.forEach(k => { v[k] = $('f-' + k).value.trim(); });
   return v;
 }
+// A session that ran past midnight can count towards either day, which matters most on New Year's Eve
+function midnightChoice() {
+  const today = toDateKey(new Date()), began = timerBegan ? toDateKey(new Date(timerBegan)) : today;
+  if (began >= today) return '';
+  return '<div class="fld"><p class="dim" style="margin-bottom:8px">This prayer ran past midnight. Which day should it count for?</p><div class="row">' +
+    [began, today].map(k => '<button class="btn" data-click="setDate(\'' + k + '\')">' + niceDate(k) + '</button>').join('') + '</div></div>';
+}
+function setDate(key) { $('f-date').value = key; showToast('Counting for ' + niceDate(key)); }
 function setMinutes(m) { $('f-minutes').value = m; $('f-seconds').value = 0; }
 function openLogForm() {
   pauseTimer();
@@ -964,6 +1051,7 @@ function saveEntry() {
   const kind = form.kind;
   if (kind === 'session') { resetTimer(); renderAll(); }
   closeForm();
+  welcomeYear();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   const grown = treeCount(totalLogged()) - treesBefore;
   if (grown > 0) {
@@ -1447,7 +1535,10 @@ function restoreFromText() {
   });
   merged.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   if (!commit(merged)) return;
-  if (isValidGoal(Number(data.goalHours)) && Number(data.goalHours) > goalHours) { goalHours = Number(data.goalHours); persistGoal(); }
+  if (data.yearGoals && typeof data.yearGoals === 'object') mergeYearGoals(data.yearGoals);
+  else if (data.goalHours) mergeYearGoals({ [String(data.exportedAt || thisYear()).slice(0, 4)]: data.goalHours });
+  saveYearGoals();
+  goalHours = goalFor(thisYear());
   if (Number(data.dailyGoalHours) === 2 && dailyGoalHours < 2) { dailyGoalHours = 2; persistDailyGoal(); }
   renderAll();
   $('restore-text').value = '';
@@ -1471,9 +1562,49 @@ function refreshForTime() {
   if (today !== renderedDay) {
     renderedDay = today;
     const d = new Date(); calYear = d.getFullYear(); calMonth = d.getMonth(); calDay = null;
-    renderAll();
+    loadGoal();
+    setYear(thisYear());
   } else updateTimerDisplay();
+  welcomeYear();
 }
+
+// ---------- The turn of the year ----------
+// Shown once, the first time the app is open in a new year: last year's finished forest, then a fresh start.
+let newGoal = BASELINE_GOAL_HOURS;
+function welcomeYear() {
+  const year = thisYear(), last = year - 1;
+  if (Number(store.get(WELCOMED_KEY)) >= year || !entriesIn(last).length) return;
+  if (hasSession() || document.querySelector('dialog[open]')) return;   // never interrupt prayer or writing
+  const f = yearFacts(last);
+  newGoal = goalFor(year);
+  $('yt-year').textContent = last;
+  $('yt-total').innerHTML = hmHtml(f.total);
+  $('yt-line').textContent = 'in prayer, over ' + plural(f.days, 'day') + (f.total >= f.goal * 3600 ? '. You reached your goal.' : '.');
+  $('yt-facts').textContent = plural(f.trees, 'tree') + ' grown \u00b7 best streak ' + plural(f.best, 'day') + (f.answered ? ' \u00b7 ' + f.answered + ' answered' : '');
+  $('yt-goal-label').textContent = 'Your goal for ' + year;
+  $('yt-begin').textContent = 'Begin ' + year;
+  changeNewGoal(0);
+  document.body.classList.add('turning');
+  sceneYear = last;
+  buildScene();
+  setDawn(1);
+  openSheet('yearturn');
+  $('yearturn').scrollTop = 0;
+}
+function changeNewGoal(step) {
+  newGoal = Math.min(Math.max(newGoal + step, BASELINE_GOAL_HOURS), MAX_GOAL_HOURS);
+  $('yt-goal').textContent = newGoal + ' hours';
+}
+function beginYear() {
+  store.set(WELCOMED_KEY, String(thisYear()));
+  goalHours = newGoal;
+  persistGoal();
+  document.body.classList.remove('turning');
+  closeSheet('yearturn');
+  setYear(thisYear());
+  go('today');
+}
+$('yearturn').addEventListener('cancel', ev => { ev.preventDefault(); beginYear(); });
 setInterval(refreshForTime, 60000);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
@@ -1497,7 +1628,7 @@ addEventListener('resize', () => {
 // which lets the page forbid inline scripts altogether.
 function dismissNudge() { nudgeDismissed = true; renderNudge(); }
 function chooseFile() { $('restore-file').click(); }
-const ACTIONS = { beginPrayer, cancelTimer, chooseFile, clearDay, closeForm, closeSheet, copyBackup, cycleSound, deleteEntry, dismissNudge, go, keepPraying, leavePrayer, markAnswered, moveMonth, nextVerse, nudgeGoal, openDay, openEditForm, openLogForm, openManualForm, openSettings, pickDay, resetGoal, restoreFromText, returnToPrayer, saveBackupFile, saveEntry, saveGoal, setBell, setDailyGoal, setFilter, setHistory, setMinutes, setSound, setTheme, toggleEntry, toggleGoalEditor, togglePause };
+const ACTIONS = { setYear, setDate, beginYear, changeNewGoal, beginPrayer, cancelTimer, chooseFile, clearDay, closeForm, closeSheet, copyBackup, cycleSound, deleteEntry, dismissNudge, go, keepPraying, leavePrayer, markAnswered, moveMonth, nextVerse, nudgeGoal, openDay, openEditForm, openLogForm, openManualForm, openSettings, pickDay, resetGoal, restoreFromText, returnToPrayer, saveBackupFile, saveEntry, saveGoal, setBell, setDailyGoal, setFilter, setHistory, setMinutes, setSound, setTheme, toggleEntry, toggleGoalEditor, togglePause };
 document.addEventListener('click', ev => {
   const el = ev.target.closest('[data-click]');
   if (!el || el.disabled) return;
@@ -1513,7 +1644,16 @@ $('goal-slider').addEventListener('input', ev => onGoalSlide(ev.target.value));
 $('search-box').addEventListener('input', renderEntries);
 $('restore-file').addEventListener('change', ev => restoreFromFile(ev.target));
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+if ('serviceWorker' in navigator) {
+  const updating = !!navigator.serviceWorker.controller;   // false on the very first visit
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    // Home screen apps can stay open for weeks, so look for a new version whenever this one is reopened
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (updating && !hasSession() && !document.querySelector('dialog[open]')) location.reload();
+  });
+}
 
 loadEntries();
 loadGoal();
@@ -1524,3 +1664,4 @@ go('today');
 renderAll();
 renderSettings();
 restoreTimerState();
+welcomeYear();
