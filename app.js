@@ -689,7 +689,16 @@ function updateToday(praying) {
   $('under').textContent = msg;
   setDawn(sceneYear ? 1 : t / stretch);   // a finished year rests at sunrise
 }
+// A standing reminder of how many hours a year holds. In December it looks to the year ahead.
+function renderYearHours() {
+  const now = new Date(), ahead = now.getMonth() === 11, year = now.getFullYear() + (ahead ? 1 : 0);
+  const hours = (Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / 3600000;
+  $('year-hours').textContent = hours.toLocaleString('en-US') + ' hours in ' + year;
+  const given = totalLogged(year);
+  $('year-given').textContent = ahead || given < 60 ? 'How many will you give to prayer?' : formatHM(given) + ' given to prayer so far';
+}
 function renderTodayCards() {
+  renderYearHours();
   const now = new Date(), today = toDateKey(now), days = secondsByDay(), monday = startOfWeek(now), goal = dailyGoalHours * 3600;
   const C = 2 * Math.PI * 15;
   let html = '', sum = 0;
