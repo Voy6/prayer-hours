@@ -114,7 +114,9 @@ html[data-theme=light] .hero{--dim:#2f4f45;--track:rgba(20,48,42,.25)}
 .forest{position:absolute;left:0;right:0;bottom:calc(80px + env(safe-area-inset-bottom));font-size:16px;color:#dfe9e0;text-shadow:0 1px 8px #04100a,0 0 2px #04100a}
 .pray-ctl{display:none;margin-top:clamp(14px,3vh,28px);gap:10px;justify-content:center;flex-wrap:wrap;transition:opacity 1.4s}
 .pray-ctl .btn{background:var(--sheet);min-height:52px;padding:10px 24px;border-radius:26px;text-shadow:none}.pray-ctl .btn.main{background:var(--gold)}
-.pray-more{display:none;gap:22px;margin-top:6px;transition:opacity 1.4s}
+a.link{display:inline-flex;align-items:center;min-height:44px}
+.set label{margin:0;font-size:17px;color:var(--ink)}.set select{width:auto;max-width:100%}
+.pray-more{display:none;gap:0 20px;flex-wrap:wrap;justify-content:center;margin-top:6px;transition:opacity 1.4s}
 
 /* While praying everything else falls away */
 body.praying{overflow:hidden}
@@ -228,7 +230,8 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--green);m
  dialog{margin:auto;border-bottom:1px solid var(--line);border-radius:26px}
  #v-journal .wrap{max-width:680px}
 }
-@media(max-height:700px){.words .t{font-size:17px}.words{min-height:0}.forest{display:none}}
+@media(max-width:380px){nav button{padding:0 12px;font-size:16px}nav #pill{padding:0 9px}}
+@media(max-height:700px){.hero .top{margin-bottom:-18px}.words .t{font-size:17px}.words{min-height:0}.forest{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -243,7 +246,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--green);m
       <button class="icon" data-click="openSettings()" aria-label="Settings and backup"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
     </div>
     <div class="words">
-      <div class="idle"><p class="t">Shall the earth bring forth in one day? or shall a nation be born at once? for as soon as Zion travailed, she brought forth her children.</p><p class="r">Isaiah 66:8 (KJV)</p></div>
+      <div class="idle"><p class="t" id="hv-text"></p><p class="r" id="hv-ref"></p></div>
       <button id="prayer-verse" data-click="nextVerse(true)" title="Show another verse"><p class="t" id="pv-text"></p><p class="r" id="pv-ref"></p></button>
     </div>
     <div class="year-hours idle"><p class="num" id="year-hours"></p><p id="year-given"></p></div>
@@ -262,6 +265,8 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--green);m
     </div>
     <div class="pray-more">
       <button class="link" id="btn-sound" data-click="cycleSound()">Sound: off</button>
+      <button class="link" id="btn-version" data-click="cycleVersion()" title="Change Bible version"></button>
+      <a class="link" id="btn-online" target="_blank" rel="noopener noreferrer"></a>
       <button class="link" id="btn-cancel" data-click="cancelTimer()">Discard</button>
     </div>
     <p class="forest idle" id="forest-line"></p>
@@ -349,6 +354,8 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--green);m
 <dialog id="settings" aria-label="Settings and backup">
   <div class="head"><h2>Settings</h2><button class="icon" data-click="closeSheet('settings')" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="set"><span>Appearance</span><div class="seg"><button id="theme-auto" data-click="setTheme('auto')">Auto</button><button id="theme-dark" data-click="setTheme('dark')">Night</button><button id="theme-light" data-click="setTheme('light')">Day</button></div></div>
+  <div class="set"><label for="set-version">Bible version</label><select id="set-version"></select></div>
+  <div class="set"><label for="set-online">Open verses online in</label><select id="set-online"></select></div>
   <div class="set"><span>Sound while praying</span><div class="seg"><button data-snd="off" data-click="setSound('off')">Off</button><button data-snd="rain" data-click="setSound('rain')">Rain</button><button data-snd="drone" data-click="setSound('drone')">Drone</button></div></div>
   <div class="set"><span>Bell at each hour, up to 3</span><div class="seg"><button data-bell="off" data-click="setBell('off')">Off</button><button data-bell="on" data-click="setBell('on')">On</button></div></div>
   <div class="set" style="display:block"><h2>Backup</h2>
@@ -358,7 +365,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--green);m
     <textarea id="restore-text" rows="3" placeholder="Paste your backup text here"></textarea>
     <div class="row" style="margin-top:10px"><button class="btn" id="restore-btn" data-click="restoreFromText()">Restore</button><button class="btn" data-click="chooseFile()">Choose file</button><input type="file" id="restore-file" accept=".json,.txt,application/json,text/plain" hidden></div></div>
   </div>
-  <p class="dim" style="font-size:15px;margin-top:16px">Build: 2026-12-31 v7</p>
+  <p class="dim" style="font-size:15px;margin-top:16px">Build: 2026-12-31 v8</p>
 </dialog>
 <dialog id="confirm" role="alertdialog" aria-labelledby="confirm-message"><p id="confirm-message"></p><div class="row"><button class="btn grow" id="confirm-cancel-btn">Keep it</button><button class="btn warn grow" id="confirm-ok-btn">Discard</button></div></dialog>
 <dialog id="yearturn" aria-labelledby="yt-year">
@@ -372,6 +379,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--green);m
   <button class="begin" id="yt-begin" autofocus data-click="beginYear()"></button>
 </dialog>
 <div id="toast" role="status"></div>
+<script src="verses.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

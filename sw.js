@@ -1,7 +1,7 @@
 /* Opens instantly from the saved copy, online or not. When the version below changes,
    the new files are fetched in the background and appear the next time the app is opened. */
-const CACHE = 'prayer-hours-d9556d060b';
-const FILES = ['./', 'app.js', 'theme.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'prayer-hours-b1ea16449c';
+const FILES = ['./', 'app.js', 'verses.js', 'theme.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
