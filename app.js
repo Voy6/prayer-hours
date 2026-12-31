@@ -560,6 +560,7 @@ function resetTimer() {
   saveTimerState();
   store.del(DRAFT_KEY);
   leavePrayer();
+  syncTheme();
   keepAwake(false);
   stopSound();
 }
@@ -1478,10 +1479,23 @@ function applyTheme(t) {
   document.querySelector('meta[name="color-scheme"]').setAttribute('content', t === 'dark' ? 'dark' : 'only light');
   document.querySelector('meta[name="theme-color"]').setAttribute('content', t === 'dark' ? '#040a10' : '#9fbcc9');
 }
-function setTheme(t) { store.set(THEME_KEY, t); applyTheme(t); paintDawn(); renderSettings(); }
+// Auto follows the phone's clock: day from 7am to 7pm, night otherwise
+function themeChoice() { const t = store.get(THEME_KEY); return t === 'light' || t === 'dark' ? t : 'auto'; }
+function wantedTheme() {
+  const c = themeChoice(), h = new Date().getHours();
+  return c !== 'auto' ? c : h >= 7 && h < 19 ? 'light' : 'dark';
+}
+// The light never changes in the middle of a prayer. It waits until the session ends.
+function syncTheme() {
+  if (hasSession() || wantedTheme() === currentTheme()) return;
+  applyTheme(wantedTheme());
+  paintDawn();
+}
+function setTheme(t) { store.set(THEME_KEY, t); applyTheme(wantedTheme()); paintDawn(); renderSettings(); }
 function openSettings() { renderSettings(); openSheet('settings'); }
 function renderSettings() {
-  const theme = currentTheme(), snd = currentSound(), bell = store.get(BELL_KEY) === 'on' ? 'on' : 'off';
+  const theme = themeChoice(), snd = currentSound(), bell = store.get(BELL_KEY) === 'on' ? 'on' : 'off';
+  $('theme-auto').className = theme === 'auto' ? 'active' : '';
   $('theme-dark').className = theme === 'dark' ? 'active' : '';
   $('theme-light').className = theme === 'light' ? 'active' : '';
   document.querySelectorAll('[data-snd]').forEach(b => { b.className = b.dataset.snd === snd ? 'active' : ''; });
@@ -1574,6 +1588,7 @@ function refreshForTime() {
     loadGoal();
     setYear(thisYear());
   } else updateTimerDisplay();
+  syncTheme();
   welcomeYear();
 }
 
