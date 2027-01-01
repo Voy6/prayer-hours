@@ -146,9 +146,10 @@ function getTodaySeconds() {
   if (timerSeconds > 0) total += timerSeconds;
   return total;
 }
+// Without a list this covers the current year only, so streaks start again on 1 January
 function computeStreaks(list) {
   const byDay = {};
-  (list || entries).forEach(e => { if (e.date) byDay[e.date] = (byDay[e.date] || 0) + e.seconds; });
+  (list || entriesIn(thisYear())).forEach(e => { if (e.date) byDay[e.date] = (byDay[e.date] || 0) + e.seconds; });
   const now = new Date();
   const todayKey = toDateKey(now);
   if (!list) byDay[todayKey] = getTodaySeconds();
@@ -705,9 +706,9 @@ function renderTodayCards() {
   let html = '', sum = 0;
   for (let i = 0; i < 7; i++) {
     const d = new Date(monday); d.setDate(monday.getDate() + i);
-    const key = toDateKey(d), s = days[key] || 0, part = Math.min(s / goal, 1);
+    const key = toDateKey(d), lastYear = d.getFullYear() < now.getFullYear(), s = lastYear ? 0 : days[key] || 0, part = Math.min(s / goal, 1);
     if (key <= today) sum += s;
-    html += '<div class="' + (part >= 1 ? 'met ' : '') + (key === today ? 'now' : key > today ? 'future' : '') + '">' + WEEKDAY_SHORT[d.getDay()] +
+    html += '<div class="' + (part >= 1 ? 'met ' : '') + (key === today ? 'now' : key > today || lastYear ? 'future' : '') + '">' + WEEKDAY_SHORT[d.getDay()] +
       '<svg viewBox="0 0 36 36" role="img" aria-label="' + niceDate(key) + ', ' + formatHM(s) + '"><circle cx="18" cy="18" r="15"/>' +
       (part ? '<circle class="f" cx="18" cy="18" r="15" stroke-dasharray="' + C + '" stroke-dashoffset="' + C * (1 - part) + '"/>' : '') + '</svg><span class="num">' + d.getDate() + '</span></div>';
   }
@@ -715,7 +716,7 @@ function renderTodayCards() {
   $('week-line').textContent = formatHM(sum);
   const y = new Date(now); y.setDate(y.getDate() - 1);
   const start = getTrackingStartDate();
-  $('yesterday-note').textContent = start && toDateKey(start) <= toDateKey(y) && !days[toDateKey(y)] ? 'You missed yesterday. Today is a fresh start.' : '';
+  $('yesterday-note').textContent = start && y.getFullYear() === now.getFullYear() && toDateKey(start) <= toDateKey(y) && !days[toDateKey(y)] ? 'You missed yesterday. Today is a fresh start.' : '';
   $('yesterday-note').hidden = !$('yesterday-note').textContent;
   $('dg-1').className = dailyGoalHours === 1 ? 'active' : '';
   $('dg-2').className = dailyGoalHours === 2 ? 'active' : '';
@@ -796,11 +797,12 @@ function renderSummary() {
   const daysLeft = countDays(today0, new Date(viewYear, 11, 31)), need = left / daysLeft;
   $('stat-days').innerHTML = daysLeft + '<span>' + (!left ? 'goal reached' : need <= 6 * 3600 ? formatLeft(need) + ' a day reaches your goal' : 'including today') + '</span>';
 
-  // Pace: average over the last 30 days, or since the first entry if that is more recent
+  // Pace: average over the last 30 days, or since 1 January or the first entry if that is more recent
   const now = new Date(); now.setHours(0, 0, 0, 0);
   const from = new Date(now); from.setDate(now.getDate() - 29);
   const start = getTrackingStartDate();
-  const since = laterDate(from, start), sinceKey = toDateKey(since), nowKey = toDateKey(now);
+  const jan1 = new Date(now.getFullYear(), 0, 1);
+  const since = laterDate(laterDate(from, jan1), start), sinceKey = toDateKey(since), nowKey = toDateKey(now);
   const recent = entries.reduce((s, e) => s + (e.date >= sinceKey && e.date <= nowKey ? e.seconds : 0), 0);
   const perDay = start ? recent / Math.max(countDays(since, now), 1) : 0;
   let pace = '&ndash;<span>pray a few days first</span>';
@@ -816,7 +818,7 @@ function renderSummary() {
   $('stat-streak').innerHTML = plural(st.current, 'day') + '<span>of an hour or more</span>';
   $('stat-best').innerHTML = plural(st.best, 'day') + '<span>your record</span>';
   const period = (id, first) => {
-    const begin = laterDate(first, start), a = toDateKey(begin), set = new Set();
+    const begin = laterDate(laterDate(first, jan1), start), a = toDateKey(begin), set = new Set();
     let s = 0;
     entries.forEach(e => { if (e.date >= a && e.date <= nowKey) { s += e.seconds; set.add(e.date); } });
     $(id).innerHTML = formatHM(s) + '<span>' + set.size + ' of ' + plural(countDays(begin, now), 'day') + (set.size ? ', about ' + formatHM(s / set.size) + ' each' : '') + '</span>';
