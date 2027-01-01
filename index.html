@@ -168,7 +168,7 @@ html[data-theme=light] .cal .l2{color:#0c2a1c}
 /* Years */
 .title{display:flex;align-items:center;justify-content:space-between;gap:6px 14px;flex-wrap:wrap;margin-bottom:20px}
 .title h1{font:400 38px/1.1 var(--serif);margin:0}
-#years{flex-wrap:wrap}
+#years,#journal-years{flex-wrap:wrap}
 body.past .now-only,body:not(.past) #past-facts{display:none}
 body.past[data-view=journey] #veil{opacity:.3}
 body.turning main,body.turning nav{visibility:hidden}
@@ -335,7 +335,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--green);m
 </div></section>
 
 <section class="view" id="v-journal" aria-label="Journal"><div class="wrap page">
-  <h1>Your journal</h1>
+  <div class="title"><h1>Your journal</h1><div class="seg num" id="journal-years" role="group" aria-label="Journal year" hidden></div></div>
   <input type="search" id="search-box" placeholder="Search your prayers" aria-label="Search your prayers">
   <div class="chips" id="chips"></div>
   <div id="entries-list"></div>
@@ -365,7 +365,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--green);m
     <textarea id="restore-text" rows="3" placeholder="Paste your backup text here"></textarea>
     <div class="row" style="margin-top:10px"><button class="btn" id="restore-btn" data-click="restoreFromText()">Restore</button><button class="btn" data-click="chooseFile()">Choose file</button><input type="file" id="restore-file" accept=".json,.txt,application/json,text/plain" hidden></div></div>
   </div>
-  <p class="dim" style="font-size:15px;margin-top:16px">Build: 2027-01-01 v9</p>
+  <p class="dim" style="font-size:15px;margin-top:16px">Build: 2027-01-01 v10</p>
 </dialog>
 <dialog id="confirm" role="alertdialog" aria-labelledby="confirm-message"><p id="confirm-message"></p><div class="row"><button class="btn grow" id="confirm-cancel-btn">Keep it</button><button class="btn warn grow" id="confirm-ok-btn">Discard</button></div></dialog>
 <dialog id="yearturn" aria-labelledby="yt-year">

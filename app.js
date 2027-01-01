@@ -764,8 +764,11 @@ function yearFacts(year) {
     answered: list.filter(e => e.status === 'answered').length, entries: list.length
   };
 }
+function yearList() {
+  return Array.from(new Set(entries.map(e => Number(e.date.slice(0, 4))).filter(y => y <= thisYear()).concat(thisYear()))).sort((a, b) => b - a);
+}
 function renderYears() {
-  const years = Array.from(new Set(entries.map(e => Number(e.date.slice(0, 4))).filter(y => y <= thisYear()).concat(thisYear()))).sort((a, b) => b - a);
+  const years = yearList();
   $('years').hidden = years.length < 2;
   $('years').innerHTML = years.map(y => '<button class="' + (y === viewYear ? 'active' : '') + '" aria-pressed="' + (y === viewYear) + '" data-click="setYear(' + y + ')">' + y + '</button>').join('');
 }
@@ -920,9 +923,11 @@ function resetGoal() { applyGoal(BASELINE_GOAL_HOURS); }
 // ---------- Journal ----------
 const expandedEntries = new Set();
 let statusFilter = 'all', dayFilter = null;
+let journalYear = thisYear();   // the year shown in the journal, or 0 for all years
+function setJournalYear(y) { journalYear = y; dayFilter = null; renderEntries(); }
 function setFilter(s) { statusFilter = s; renderEntries(); }
 function openDay(key) {
-  dayFilter = key; statusFilter = 'all'; $('search-box').value = '';
+  dayFilter = key; journalYear = Number(key.slice(0, 4)); statusFilter = 'all'; $('search-box').value = '';
   entries.forEach(e => { if (e.date === key) expandedEntries.add(e.id); });
   renderEntries(); go('journal');
 }
@@ -935,7 +940,11 @@ function toggleEntry(id) {
 }
 function renderEntries() {
   const search = $('search-box').value.trim().toLowerCase();
-  const base = entries.filter(e => (!dayFilter || e.date === dayFilter) &&
+  const years = yearList();
+  $('journal-years').hidden = years.length < 2;
+  $('journal-years').innerHTML = years.concat(0).map(y => '<button class="' + (y === journalYear ? 'active' : '') + '" aria-pressed="' + (y === journalYear) + '" data-click="setJournalYear(' + y + ')">' + (y || 'All') + '</button>').join('');
+  const pool = journalYear ? entriesIn(journalYear) : entries;
+  const base = pool.filter(e => (!dayFilter || e.date === dayFilter) &&
     (!search || [e.prayed, e.revealed, e.learned, e.scripture, e.questions].join(' ').toLowerCase().includes(search)));
   const chip = (key, label, n) => '<button class="' + (statusFilter === key ? 'active' : '') + '" aria-pressed="' + (statusFilter === key) + '" data-click="setFilter(\'' + key + '\')">' + label + ' <span class="num">' + n + '</span></button>';
   $('chips').innerHTML = (dayFilter ? '<button class="active" data-click="clearDay()" aria-label="Clear day filter">' + niceDate(dayFilter) + ' &times;</button>' : '') + chip('all', 'All', base.length) +
@@ -943,7 +952,8 @@ function renderEntries() {
   const list = base.filter(e => statusFilter === 'all' || e.status === statusFilter)
     .sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || 0) - (a.createdAt || 0));
   if (!list.length) {
-    $('entries-list').innerHTML = '<p class="none">' + (!entries.length ? 'What you pray, hear and learn will be kept here.' : search ? 'No prayers match your search.' : 'Nothing here yet.') + '</p>';
+    $('entries-list').innerHTML = '<p class="none">' + (!pool.length ? (entries.length ? 'Your ' + journalYear + ' journal begins with your next prayer.' : 'What you pray, hear and learn will be kept here.') : search ? 'No prayers match your search.' : 'Nothing here yet.') + '</p>' +
+      (search && journalYear && years.length > 1 ? '<p style="text-align:center;margin-bottom:16px"><button class="link" data-click="setJournalYear(0)">Search all years</button></p>' : '');
     return;
   }
   const part = (label, text) => text ? '<h3>' + label + '</h3><div>' + escapeHtml(text) + '</div>' : '';
@@ -1280,6 +1290,7 @@ function refreshForTime() {
     renderedDay = today;
     const d = new Date(); calYear = d.getFullYear(); calMonth = d.getMonth(); calDay = null;
     loadGoal();
+    if (journalYear && journalYear !== d.getFullYear() && today.slice(5) === '01-01') journalYear = d.getFullYear();
     setYear(thisYear());
   } else updateTimerDisplay();
   syncTheme();
@@ -1317,6 +1328,7 @@ function beginYear() {
   store.set(WELCOMED_KEY, String(thisYear()));
   goalHours = newGoal;
   persistGoal();
+  journalYear = thisYear();
   document.body.classList.remove('turning');
   closeSheet('yearturn');
   setYear(thisYear());
@@ -1346,7 +1358,7 @@ addEventListener('resize', () => {
 // which lets the page forbid inline scripts altogether.
 function dismissNudge() { nudgeDismissed = true; renderNudge(); }
 function chooseFile() { $('restore-file').click(); }
-const ACTIONS = { cycleVersion, setYear, setDate, beginYear, changeNewGoal, beginPrayer, cancelTimer, chooseFile, clearDay, closeForm, closeSheet, copyBackup, cycleSound, deleteEntry, dismissNudge, go, keepPraying, leavePrayer, markAnswered, moveMonth, nextVerse, nudgeGoal, openDay, openEditForm, openLogForm, openManualForm, openSettings, pickDay, resetGoal, restoreFromText, returnToPrayer, saveBackupFile, saveEntry, saveGoal, setBell, setDailyGoal, setFilter, setHistory, setMinutes, setSound, setTheme, toggleEntry, toggleGoalEditor, togglePause };
+const ACTIONS = { setJournalYear, cycleVersion, setYear, setDate, beginYear, changeNewGoal, beginPrayer, cancelTimer, chooseFile, clearDay, closeForm, closeSheet, copyBackup, cycleSound, deleteEntry, dismissNudge, go, keepPraying, leavePrayer, markAnswered, moveMonth, nextVerse, nudgeGoal, openDay, openEditForm, openLogForm, openManualForm, openSettings, pickDay, resetGoal, restoreFromText, returnToPrayer, saveBackupFile, saveEntry, saveGoal, setBell, setDailyGoal, setFilter, setHistory, setMinutes, setSound, setTheme, toggleEntry, toggleGoalEditor, togglePause };
 document.addEventListener('click', ev => {
   const el = ev.target.closest('[data-click]');
   if (!el || el.disabled) return;
