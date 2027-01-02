@@ -474,6 +474,7 @@ function setDawn(target) {
 function go(view) {
   if (view !== 'journey' && viewYear !== thisYear()) setYear(thisYear());
   document.body.dataset.view = view;
+  if (view === 'journey') renderYearCard();   // the hours passed move on by themselves
   document.querySelectorAll('nav [data-go]').forEach(b => {
     if (b.dataset.go === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
@@ -691,13 +692,33 @@ function updateToday(praying) {
   $('under').textContent = msg;
   setDawn(sceneYear ? 1 : t / stretch);   // a finished year rests at sunrise
 }
-// A standing reminder of how many hours a year holds. In December it looks to the year ahead.
+// A standing reminder of the hours prayed against the hours a year holds. In December it looks to the year ahead.
+function hoursInYear(year) { return (Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / 3600000; }
+function share(seconds, hours) {
+  const p = Math.min(seconds / 36 / hours, 100);
+  return p > 0 && p < 0.01 ? 'under 0.01%' : (p < 1 ? Math.round(p * 100) / 100 : Math.round(p * 10) / 10) + '%';
+}
 function renderYearHours() {
-  const now = new Date(), ahead = now.getMonth() === 11, year = now.getFullYear() + (ahead ? 1 : 0);
-  const hours = (Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / 3600000;
-  $('year-hours').textContent = hours.toLocaleString('en-US') + ' hours in ' + year;
+  const now = new Date(), year = now.getFullYear(), hours = y => hoursInYear(y).toLocaleString('en-US') + ' hours';
   const given = totalLogged(year);
-  $('year-given').textContent = ahead || given < 60 ? 'How many will you give to prayer?' : formatHM(given) + ' given to prayer so far';
+  if (now.getMonth() === 11) {
+    $('year-hours').textContent = hours(year + 1) + ' in ' + (year + 1);
+    $('year-given').textContent = 'How many will you give to prayer?';
+  } else {
+    $('year-hours').textContent = formatHM(given) + ' of ' + hours(year);
+    $('year-given').textContent = given < 60 ? 'How much of ' + year + ' will you give to prayer?' : share(given, hoursInYear(year)) + ' of ' + year + ' given to prayer';
+  }
+}
+function renderYearCard() {
+  const year = viewYear, all = hoursInYear(year), past = year !== thisYear(), prayed = totalLogged(year);
+  const gone = past ? all : Math.min((Date.now() - new Date(year, 0, 1)) / 3600000, all), whole = Math.floor(gone);
+  $('yc-title').textContent = 'The hours of ' + year;
+  $('yc-total').textContent = formatHM(prayed) + ' of ' + all.toLocaleString('en-US') + 'h';
+  $('yc-share').textContent = share(prayed, all) + ' of the year given to prayer';
+  $('yc-gone').style.width = gone / all * 100 + '%';
+  $('yc-prayed').style.width = Math.min(prayed / 36 / all, 100) + '%';
+  $('yc-prayed').style.minWidth = prayed ? '4px' : '0';
+  $('yc-note').textContent = past || whole < 1 ? '' : (whole === 1 ? '1 hour has' : whole.toLocaleString('en-US') + ' hours have') + ' passed so far. You prayed for ' + share(prayed, gone) + ' of that time.';
 }
 function renderTodayCards() {
   renderYearHours();
@@ -788,6 +809,7 @@ function renderPastYear() {
 }
 function renderSummary() {
   renderYears();
+  renderYearCard();
   if (viewYear !== thisYear()) { renderPastYear(); return; }
   const total = totalLogged(), goal = goalHours * 3600, left = Math.max(goal - total, 0), pct = Math.min(total / goal * 100, 100);
   $('stat-total').textContent = formatHM(total);

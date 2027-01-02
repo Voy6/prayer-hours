@@ -166,6 +166,10 @@ html[data-theme=light] .cal .l2{color:#0c2a1c}
 .missed{color:var(--rose);font-size:16px;margin-top:4px}
 
 /* Years */
+#yc-total{font-size:32px;font-weight:300;line-height:1.2;margin-top:8px}
+.year-bar{position:relative}.year-bar div{position:absolute;left:0;top:0}
+.year-bar #yc-gone{background:var(--dim);opacity:.45}
+#yc-note:empty{display:none}.year-bar:has(+ :empty){margin-bottom:0}
 .title{display:flex;align-items:center;justify-content:space-between;gap:6px 14px;flex-wrap:wrap;margin-bottom:20px}
 .title h1{font:400 38px/1.1 var(--serif);margin:0}
 #years,#journal-years{flex-wrap:wrap}
@@ -313,6 +317,13 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--green);m
         <div class="row" style="margin-top:12px"><button class="btn main" data-click="saveGoal()">Save goal</button><button class="btn" data-click="resetGoal()">Reset to 400</button></div>
       </div>
     </div>
+    <div class="card">
+      <h2 id="yc-title"></h2>
+      <p class="num" id="yc-total"></p>
+      <p class="dim" id="yc-share"></p>
+      <div class="bar year-bar"><div id="yc-gone"></div><div id="yc-prayed"></div></div>
+      <p class="dim" id="yc-note"></p>
+    </div>
     <div class="card now-only"><dl class="facts num">
       <div><dt>Day streak</dt><dd id="stat-streak"></dd></div>
       <div><dt>Best streak</dt><dd id="stat-best"></dd></div>
@@ -365,7 +376,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--green);m
     <textarea id="restore-text" rows="3" placeholder="Paste your backup text here"></textarea>
     <div class="row" style="margin-top:10px"><button class="btn" id="restore-btn" data-click="restoreFromText()">Restore</button><button class="btn" data-click="chooseFile()">Choose file</button><input type="file" id="restore-file" accept=".json,.txt,application/json,text/plain" hidden></div></div>
   </div>
-  <p class="dim" style="font-size:15px;margin-top:16px">Build: 2027-01-01 v10</p>
+  <p class="dim" style="font-size:15px;margin-top:16px">Build: 2027-01-02 v11</p>
 </dialog>
 <dialog id="confirm" role="alertdialog" aria-labelledby="confirm-message"><p id="confirm-message"></p><div class="row"><button class="btn grow" id="confirm-cancel-btn">Keep it</button><button class="btn warn grow" id="confirm-ok-btn">Discard</button></div></dialog>
 <dialog id="yearturn" aria-labelledby="yt-year">
